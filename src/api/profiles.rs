@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::error::{ApiError, ApiResult};
 use crate::{
-    AppState,
+    AppState, goal,
     profile::{Goal, Profile, SkillLevel},
 };
 
@@ -43,8 +43,8 @@ pub async fn create(
         name: input.name.trim().to_owned(),
         years_experience: input.years_experience,
         skills: canonical_skills(&state, input.skills),
+        targets: goal::resolve_by_rules(&state.graph, &input.goal),
         goal: input.goal,
-        targets: Vec::new(),
         excluded: Vec::new(),
         path: None,
     };

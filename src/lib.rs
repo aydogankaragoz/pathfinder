@@ -2,6 +2,8 @@
 
 pub mod api;
 pub mod config;
+pub mod gap;
+pub mod goal;
 pub mod path;
 pub mod profile;
 pub mod skills;

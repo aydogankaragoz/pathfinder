@@ -1,0 +1,110 @@
+//! Goal and gap analysis endpoints.
+
+use axum::{
+    Json,
+    extract::{Path, State},
+};
+use serde::Deserialize;
+use uuid::Uuid;
+
+use super::error::{ApiError, ApiResult};
+use crate::{
+    AppState, gap,
+    gap::GapReport,
+    goal,
+    profile::{Goal, Level, TargetOrigin, TargetSkill},
+    skills::normalize,
+};
+
+#[derive(Debug, Deserialize)]
+pub struct ManualTarget {
+    pub skill: String,
+    pub level: Level,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub struct GapChanges {
+    #[serde(default)]
+    pub add: Vec<ManualTarget>,
+    #[serde(default)]
+    pub remove: Vec<String>,
+}
+
+/// Set a new goal and work out its target skills.
+pub async fn set_goal(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(goal): Json<Goal>,
+) -> ApiResult<Json<GapReport>> {
+    if goal.text().trim().is_empty() {
+        return Err(ApiError::BadRequest("goal must not be empty".into()));
+    }
+    let targets = goal::resolve_by_rules(&state.graph, &goal);
+    let graph = state.graph.clone();
+    state
+        .store
+        .update(id, |profile| {
+            profile.goal = goal;
+            // Hand-added targets survive a goal change; goal-derived ones are replaced.
+            profile.targets.retain(|t| t.origin == TargetOrigin::Manual);
+            profile.targets.extend(targets);
+            gap::analyze(&graph, profile)
+        })
+        .await?
+        .map(Json)
+        .ok_or_else(|| ApiError::NotFound(format!("profile {id}")))
+}
+
+pub async fn get_gap(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<GapReport>> {
+    let profile = state
+        .store
+        .get(id)
+        .await
+        .ok_or_else(|| ApiError::NotFound(format!("profile {id}")))?;
+    Ok(Json(gap::analyze(&state.graph, &profile)))
+}
+
+/// Add or remove skills from the gap by hand.
+pub async fn change_gap(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Json(changes): Json<GapChanges>,
+) -> ApiResult<Json<GapReport>> {
+    let graph = state.graph.clone();
+    state
+        .store
+        .update(id, |profile| {
+            for name in &changes.remove {
+                let key = normalize(name);
+                profile.targets.retain(|t| normalize(&t.skill) != key);
+                if !profile.is_excluded(name) {
+                    profile.excluded.push(canonical(&graph, name));
+                }
+            }
+            for ManualTarget { skill, level } in changes.add {
+                let skill = canonical(&graph, &skill);
+                let key = normalize(&skill);
+                profile.excluded.retain(|s| normalize(s) != key);
+                profile.targets.retain(|t| normalize(&t.skill) != key);
+                profile.targets.push(TargetSkill {
+                    skill,
+                    level,
+                    origin: TargetOrigin::Manual,
+                    reason: Some("added by you".into()),
+                });
+            }
+            gap::analyze(&graph, profile)
+        })
+        .await?
+        .map(Json)
+        .ok_or_else(|| ApiError::NotFound(format!("profile {id}")))
+}
+
+fn canonical(graph: &crate::skills::SkillGraph, name: &str) -> String {
+    graph
+        .find(name)
+        .map_or_else(|| name.trim().to_owned(), |s| s.name.clone())
+}

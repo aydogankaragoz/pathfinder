@@ -2,9 +2,13 @@
 //! and shape the response.
 
 pub mod error;
+mod gap;
 mod profiles;
 
-use axum::{Json, Router, routing::get};
+use axum::{
+    Json, Router,
+    routing::{get, put},
+};
 use serde_json::{Value, json};
 
 use crate::AppState;
@@ -18,6 +22,11 @@ pub fn router(state: AppState) -> Router {
             get(profiles::get)
                 .patch(profiles::update)
                 .delete(profiles::delete),
+        )
+        .route("/profiles/{id}/goal", put(gap::set_goal))
+        .route(
+            "/profiles/{id}/gap",
+            get(gap::get_gap).post(gap::change_gap),
         )
         .with_state(state)
 }

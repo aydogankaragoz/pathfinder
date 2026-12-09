@@ -62,6 +62,30 @@ says who decided what.
 - **Looking back:** fine for this size. With more time: SQLite, so progress history can
   be queried.
 
+### D3. The graph's parent links are prerequisites, and siblings transfer
+
+- **When:** day 6
+- **Area:** domain
+- **Context:** the gap analysis has to start from the skill graph, but the graph only
+  has `parent_id`. It says nothing about what a goal needs or how skills relate. Rust,
+  my target stack, isn't even in it.
+- **Options considered:** treat the graph as a flat list of names; read parent links as
+  "builds on" (Next.js needs Node.js, which needs JavaScript); hand-write a separate
+  prerequisite table.
+- **Choice:** parents are prerequisites, added at working level (3) before the skill
+  that needs them. A known sibling (Django when learning FastAPI) or a known child
+  lowers the effort, and the gap report says how much and why. Skills outside the graph
+  (Rust, Elixir) are kept as custom skills, with a small transfer table (C++ to Rust).
+  Removed skills go on an exclusion list, so re-resolving the goal won't add them back.
+- **Why:** this uses the graph's real structure without inventing a second taxonomy, and
+  it delivers the "what can you skip" idea from the brief. Trade-off: parent links are a
+  rough stand-in for prerequisites (Jest sits under JavaScript, which is fine; Kotlin
+  under Android is odd).
+- **Agent's role:** the agent designed the rules. It also wrote keyword templates for
+  roles (backend, devops, AI, ...) as the no-LLM fallback for turning a goal into skills.
+- **Commits:** see `git log --grep="Decision: D3"`
+- **Looking back:** the transfer percentages are guesses. I'd want real data behind them.
+
 ---
 
 ## Anything else
