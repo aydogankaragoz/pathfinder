@@ -38,7 +38,7 @@ says who decided what.
   Trade-off: no UI, so the demo is curl and JSON.
 - **Agent's role:** the agent recommended Rust over Elixir and I accepted. It picked axum
   over actix-web, set up the crate, and wrote `CLAUDE.md` with the rules it follows here.
-- **Commits:** see `git log --grep="Decision: D1"`
+- **Commits:** `9d5239a`
 - **Looking back:** same choice.
 
 ### D2. Skill graph compiled in; profiles in memory with an optional JSON file
@@ -58,7 +58,7 @@ says who decided what.
   `Store` is the only module that knows about it, so swapping in SQLite later touches one file.
 - **Agent's role:** the agent proposed and built this. It also added loose name matching
   ("nodejs" finds "Node.js"), so skill names typed by people and by the LLM resolve the same way.
-- **Commits:** see `git log --grep="Decision: D2"`
+- **Commits:** `277ae83`
 - **Looking back:** fine for this size. With more time: SQLite, so progress history can
   be queried.
 
@@ -83,7 +83,7 @@ says who decided what.
   under Android is odd).
 - **Agent's role:** the agent designed the rules. It also wrote keyword templates for
   roles (backend, devops, AI, ...) as the no-LLM fallback for turning a goal into skills.
-- **Commits:** see `git log --grep="Decision: D3"`
+- **Commits:** `3ea7833`, `41f3ece`
 - **Follow-up:** the first end-to-end run with my own profile (Python 5, SQL 4, Docker 4)
   gave silly numbers: 50 hours of "DevOps" and "API" as prerequisites, and PostgreSQL
   with no credit for SQL. A second commit lowers prerequisites to level 2, drops a
@@ -110,7 +110,7 @@ says who decided what.
   so one skill can't appear twice at different levels.
 - **Agent's role:** the agent proposed the diff-on-rebuild design and wrote the
   `rebuild` tests alongside it (done steps kept, time kept, retimed detected).
-- **Commits:** see `git log --grep="Decision: D4"`
+- **Commits:** `4b3be97`
 - **Looking back:** the flat hours-per-level model is crude, but it's in one function
   (`path::base_hours`) and easy to replace.
 
@@ -141,7 +141,7 @@ says who decided what.
   wrote tests with a scripted fake LLM (valid, invalid and missing answers). There was no
   API key in the build environment, so the real Anthropic path was only tested against
   a local mock server (D6).
-- **Commits:** see `git log --grep="Decision: D5"`
+- **Commits:** `76c83b6`
 - **Looking back:** structured outputs (tool use with a JSON schema) would replace the
   "find the JSON in the reply" parsing.
 
@@ -164,7 +164,7 @@ says who decided what.
 - **Agent's role:** the agent wrote the tests. The first run caught a real gap: axum's
   default rejection for a bad body is plain text, while every other error is JSON. The
   agent added an `ApiJson` extractor so all errors share one shape.
-- **Commits:** see `git log --grep="Decision: D6"`
+- **Commits:** `43afb92`
 - **Looking back:** I'd add a small eval set of goals with expected skills, run against
   the real model, to tune the prompt.
 
@@ -187,7 +187,7 @@ says who decided what.
   clock. Trade-off: no reminders or calendar export.
 - **Agent's role:** the agent picked this extension from the brief's examples, designed
   the "same size, moving finish date" rule and wrote its tests with a fake clock.
-- **Commits:** see `git log --grep="Decision: D7"`
+- **Commits:** `e7c568b`
 - **Looking back:** same choice.
 
 ---

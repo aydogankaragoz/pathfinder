@@ -10,7 +10,7 @@ few minutes a day.
 
 ## Run it
 
-You need Rust 1.85 or newer (edition 2024).
+You need Rust 1.88 or newer (edition 2024, let chains).
 
 ```sh
 cargo run                      # http://127.0.0.1:3000, profiles kept in memory
