@@ -7,7 +7,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::error::{ApiError, ApiResult};
+use super::error::{ApiError, ApiJson, ApiResult};
 use crate::{
     AppState,
     agent::AgentReport,
@@ -158,7 +158,7 @@ pub async fn complete_step(
 pub async fn log_session(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
-    Json(log): Json<SessionLog>,
+    ApiJson(log): ApiJson<SessionLog>,
 ) -> ApiResult<Json<StepUpdate>> {
     if log.minutes == 0 || log.minutes > 24 * 60 {
         return Err(ApiError::BadRequest(

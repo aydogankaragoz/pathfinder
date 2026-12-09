@@ -7,7 +7,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::error::{ApiError, ApiResult};
+use super::error::{ApiError, ApiJson, ApiResult};
 use crate::{
     AppState,
     agent::AgentReport,
@@ -64,7 +64,7 @@ pub struct GapChanges {
 pub async fn set_goal(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
-    Json(goal): Json<Goal>,
+    ApiJson(goal): ApiJson<Goal>,
 ) -> ApiResult<Json<GapResponse>> {
     if goal.text().trim().is_empty() {
         return Err(ApiError::BadRequest("goal must not be empty".into()));
@@ -118,7 +118,7 @@ pub async fn get_gap(
 pub async fn change_gap(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
-    Json(changes): Json<GapChanges>,
+    ApiJson(changes): ApiJson<GapChanges>,
 ) -> ApiResult<Json<GapResponse>> {
     let graph = state.graph.clone();
     state

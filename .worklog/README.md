@@ -145,6 +145,29 @@ says who decided what.
 - **Looking back:** structured outputs (tool use with a JSON schema) would replace the
   "find the JSON in the reply" parsing.
 
+### D6. Test through the router, and test the HTTP client against a mock
+
+- **When:** day 6
+- **Area:** testing
+- **Context:** unit tests cover the domain modules, but the scoring is about the five
+  capabilities working together and about the agent's failure behaviour. There's no API
+  key in the build environment.
+- **Options considered:** a shell script against a running server; tests that call the
+  real Anthropic API; in-process tests through `tower::ServiceExt::oneshot` with a
+  scripted `Llm`, plus a local axum mock of the Messages API for the real client.
+- **Choice:** the last one. `tests/api.rs` runs all five capabilities in one flow, then
+  runs the same flow with the LLM timing out and answering in prose. `tests/anthropic_client.rs`
+  checks the real client: success, retry on 529, no retry on 400, and timeouts.
+- **Why:** fast, deterministic, no network or key needed, and it exercises the real
+  serialization and routing. Trade-off: nothing here proves the prompts produce good
+  answers from a real model. That needs a key and a manual run.
+- **Agent's role:** the agent wrote the tests. The first run caught a real gap: axum's
+  default rejection for a bad body is plain text, while every other error is JSON. The
+  agent added an `ApiJson` extractor so all errors share one shape.
+- **Commits:** see `git log --grep="Decision: D6"`
+- **Looking back:** I'd add a small eval set of goals with expected skills, run against
+  the real model, to tune the prompt.
+
 ---
 
 ## Anything else

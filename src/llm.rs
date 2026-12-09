@@ -90,6 +90,12 @@ impl Anthropic {
         })
     }
 
+    /// Point the client at another endpoint, e.g. a local mock server in tests.
+    pub fn with_url(mut self, url: impl Into<String>) -> Self {
+        self.url = url.into();
+        self
+    }
+
     async fn call_once(&self, prompt: &Prompt) -> Result<String, LlmError> {
         let body = json!({
             "model": self.model,

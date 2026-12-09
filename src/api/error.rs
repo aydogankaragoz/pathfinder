@@ -1,5 +1,6 @@
 use axum::{
     Json,
+    extract::{FromRequest, rejection::JsonRejection},
     http::StatusCode,
     response::{IntoResponse, Response},
 };
@@ -14,15 +15,24 @@ pub enum ApiError {
     NotFound(String),
     #[error("{0}")]
     BadRequest(String),
+    #[error("invalid request body: {0}")]
+    Body(#[from] JsonRejection),
     #[error(transparent)]
     Store(#[from] StoreError),
 }
+
+/// `axum::Json`, but a malformed body becomes an [`ApiError`] with a JSON message
+/// instead of axum's plain-text rejection.
+#[derive(Debug, FromRequest)]
+#[from_request(via(Json), rejection(ApiError))]
+pub struct ApiJson<T>(pub T);
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let status = match &self {
             ApiError::NotFound(_) => StatusCode::NOT_FOUND,
             ApiError::BadRequest(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            ApiError::Body(rejection) => rejection.status(),
             ApiError::Store(err) => {
                 tracing::error!(%err, "storage failure");
                 StatusCode::INTERNAL_SERVER_ERROR

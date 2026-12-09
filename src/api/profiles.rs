@@ -8,7 +8,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::error::{ApiError, ApiResult};
+use super::error::{ApiError, ApiJson, ApiResult};
 use crate::{
     AppState,
     agent::AgentReport,
@@ -42,7 +42,7 @@ pub struct ProfileChanges {
 
 pub async fn create(
     State(state): State<AppState>,
-    Json(input): Json<NewProfile>,
+    ApiJson(input): ApiJson<NewProfile>,
 ) -> ApiResult<(StatusCode, Json<CreatedProfile>)> {
     if input.name.trim().is_empty() {
         return Err(ApiError::BadRequest("name must not be empty".into()));
@@ -92,7 +92,7 @@ pub async fn get(State(state): State<AppState>, Path(id): Path<Uuid>) -> ApiResu
 pub async fn update(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
-    Json(changes): Json<ProfileChanges>,
+    ApiJson(changes): ApiJson<ProfileChanges>,
 ) -> ApiResult<Json<Profile>> {
     let skills = changes.skills.map(|s| canonical_skills(&state, s));
     state
