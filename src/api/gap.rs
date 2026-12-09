@@ -4,7 +4,7 @@ use axum::{
     Json,
     extract::{Path, State},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::error::{ApiError, ApiResult};
@@ -12,9 +12,34 @@ use crate::{
     AppState, gap,
     gap::GapReport,
     goal,
+    path::PathChange,
     profile::{Goal, Level, TargetOrigin, TargetSkill},
     skills::normalize,
 };
+
+/// The new gap, and how the learning path changed with it (if there is one).
+#[derive(Debug, Serialize)]
+pub struct GapResponse {
+    pub gap: GapReport,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path_change: Option<PathChange>,
+}
+
+impl GapResponse {
+    fn after_change(
+        graph: &crate::skills::SkillGraph,
+        profile: &mut crate::profile::Profile,
+    ) -> Self {
+        let path_change = profile
+            .path
+            .is_some()
+            .then(|| super::path::replan(graph, profile));
+        Self {
+            gap: gap::analyze(graph, profile),
+            path_change,
+        }
+    }
+}
 
 #[derive(Debug, Deserialize)]
 pub struct ManualTarget {
@@ -35,7 +60,7 @@ pub async fn set_goal(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
     Json(goal): Json<Goal>,
-) -> ApiResult<Json<GapReport>> {
+) -> ApiResult<Json<GapResponse>> {
     if goal.text().trim().is_empty() {
         return Err(ApiError::BadRequest("goal must not be empty".into()));
     }
@@ -48,7 +73,7 @@ pub async fn set_goal(
             // Hand-added targets survive a goal change; goal-derived ones are replaced.
             profile.targets.retain(|t| t.origin == TargetOrigin::Manual);
             profile.targets.extend(targets);
-            gap::analyze(&graph, profile)
+            GapResponse::after_change(&graph, profile)
         })
         .await?
         .map(Json)
@@ -72,7 +97,7 @@ pub async fn change_gap(
     State(state): State<AppState>,
     Path(id): Path<Uuid>,
     Json(changes): Json<GapChanges>,
-) -> ApiResult<Json<GapReport>> {
+) -> ApiResult<Json<GapResponse>> {
     let graph = state.graph.clone();
     state
         .store
@@ -96,7 +121,7 @@ pub async fn change_gap(
                     reason: Some("added by you".into()),
                 });
             }
-            gap::analyze(&graph, profile)
+            GapResponse::after_change(&graph, profile)
         })
         .await?
         .map(Json)

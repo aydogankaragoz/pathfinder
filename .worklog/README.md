@@ -91,6 +91,29 @@ says who decided what.
   and adds a small table of related skills (Docker to Kubernetes, FastAPI to REST API).
 - **Looking back:** the transfer percentages are guesses. I'd want real data behind them.
 
+### D4. Rebuild the path on every gap change, keeping finished work
+
+- **When:** day 6
+- **Area:** domain, progress
+- **Context:** the progress check must say what's done, what's next, and what happens
+  when the path changes. Goals and hand-edited gaps change the path at any time.
+- **Options considered:** freeze a path once built and only add to it; rebuild from
+  scratch on every change; rebuild, but carry state over by skill and report a diff.
+- **Choice:** every goal or gap change re-plans the path. Done steps stay at the top as
+  a record, time logged on a step carries over, and the response lists what was
+  `added`, `removed`, `retimed` and `kept_done`. Marking a step done raises that skill in
+  the profile, so it won't come back as a gap. Effort is hours per level, scaled by how
+  specific the skill is (root 50 h to working level, leaf 25 h, off-graph 60 h), minus
+  any transfer discount.
+- **Why:** the path always matches the current goal, and the diff tells the developer
+  what moved instead of quietly reshuffling. Trade-off: steps are keyed by skill name,
+  so one skill can't appear twice at different levels.
+- **Agent's role:** the agent proposed the diff-on-rebuild design and wrote the
+  `rebuild` tests first (done steps kept, time kept, retimed detected).
+- **Commits:** see `git log --grep="Decision: D4"`
+- **Looking back:** the flat hours-per-level model is crude, but it's in one function
+  (`path::base_hours`) and easy to replace.
+
 ---
 
 ## Anything else

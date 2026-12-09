@@ -3,11 +3,12 @@
 
 pub mod error;
 mod gap;
+mod path;
 mod profiles;
 
 use axum::{
     Json, Router,
-    routing::{get, put},
+    routing::{get, post, put},
 };
 use serde_json::{Value, json};
 
@@ -28,6 +29,13 @@ pub fn router(state: AppState) -> Router {
             "/profiles/{id}/gap",
             get(gap::get_gap).post(gap::change_gap),
         )
+        .route("/profiles/{id}/path", get(path::get).post(path::build))
+        .route("/profiles/{id}/path/sessions", post(path::log_session))
+        .route(
+            "/profiles/{id}/path/steps/{skill}/complete",
+            post(path::complete_step),
+        )
+        .route("/profiles/{id}/progress", get(path::progress))
         .with_state(state)
 }
 
