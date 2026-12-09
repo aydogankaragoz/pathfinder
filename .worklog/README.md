@@ -41,6 +41,27 @@ says who decided what.
 - **Commits:** see `git log --grep="Decision: D1"`
 - **Looking back:** same choice.
 
+### D2. Skill graph compiled in; profiles in memory with an optional JSON file
+
+- **When:** day 6
+- **Area:** data
+- **Context:** the service needs the skill graph on every request and has to keep
+  profiles. It's a single-user tool that runs locally.
+- **Options considered:** SQLite with sqlx; Postgres; an in-memory map behind a
+  `RwLock`, mirrored to a JSON file.
+- **Choice:** the graph is embedded with `include_str!` and validated at startup
+  (dangling parents and cycles fail fast). Profiles live in a `RwLock<HashMap>`; when
+  `DATA_PATH` is set, every write is saved to a temp file and renamed into place.
+- **Why:** no database to install, and judges can run it with `cargo run`. Typed
+  newtypes (`SkillId`, `Level` limited to 1 to 5 by `TryFrom`) catch bad input at the
+  serde boundary. Trade-off: rewriting the whole file on every change doesn't scale, but
+  `Store` is the only module that knows about it, so swapping in SQLite later touches one file.
+- **Agent's role:** the agent proposed and built this. It also added loose name matching
+  ("nodejs" finds "Node.js"), so skill names typed by people and by the LLM resolve the same way.
+- **Commits:** see `git log --grep="Decision: D2"`
+- **Looking back:** fine for this size. With more time: SQLite, so progress history can
+  be queried.
+
 ---
 
 ## Anything else

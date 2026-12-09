@@ -1,28 +1,46 @@
 //! pathfinder: personal learning paths from a skill profile and a goal.
 
+pub mod api;
 pub mod config;
+pub mod path;
+pub mod profile;
+pub mod skills;
+pub mod store;
 
-use axum::{Json, Router, routing::get};
-use serde_json::{Value, json};
+use std::sync::Arc;
 
 pub use config::Config;
+use skills::{GraphError, SkillGraph};
+use store::{Store, StoreError};
 
 /// Shared state handed to every request handler.
-#[derive(Clone, Default)]
-pub struct AppState {}
+#[derive(Clone)]
+pub struct AppState {
+    pub graph: Arc<SkillGraph>,
+    pub store: Store,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum StartupError {
+    #[error(transparent)]
+    Graph(#[from] GraphError),
+    #[error(transparent)]
+    Store(#[from] StoreError),
+}
 
 impl AppState {
-    pub fn from_config(_config: &Config) -> Self {
-        Self {}
+    pub async fn from_config(config: &Config) -> Result<Self, StartupError> {
+        let store = match &config.data_path {
+            Some(path) => Store::open(path.clone()).await?,
+            None => Store::in_memory(),
+        };
+        Ok(Self {
+            graph: Arc::new(SkillGraph::embedded()?),
+            store,
+        })
     }
 }
 
-pub fn build_router(state: AppState) -> Router {
-    Router::new()
-        .route("/health", get(health))
-        .with_state(state)
-}
-
-async fn health() -> Json<Value> {
-    Json(json!({ "status": "ok" }))
+pub fn build_router(state: AppState) -> axum::Router {
+    api::router(state)
 }

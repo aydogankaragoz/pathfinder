@@ -13,7 +13,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let config = Config::from_env()?;
     let addr = SocketAddr::from(([127, 0, 0, 1], config.port));
-    let state = AppState::from_config(&config);
+    let state = AppState::from_config(&config).await?;
 
     let listener = tokio::net::TcpListener::bind(addr).await?;
     tracing::info!(%addr, "pathfinder listening");
