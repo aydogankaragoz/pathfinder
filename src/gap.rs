@@ -1,18 +1,31 @@
 //! Gap analysis: which target skills the developer is missing, and what they already
 //! know that makes some of them cheaper to learn.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     profile::{Level, Profile, TargetOrigin, TargetSkill},
     skills::{SkillGraph, SkillId, normalize},
 };
 
-/// Level a prerequisite needs before the skill built on it can be learned.
-const PREREQUISITE_LEVEL: Level = Level::WORKING;
+/// Level a prerequisite needs before the skill built on it can be learned: enough to
+/// follow along, not mastery.
+const PREREQUISITE_LEVEL: Level = Level::BASIC;
 
-/// Off-graph languages and the graph skills that carry over to them.
-const LANGUAGE_TRANSFERS: &[(&str, &str, u8)] = &[
+/// Known skills that carry over to a target, beyond what the graph's structure says:
+/// (target, known skill, effort saved in percent). Covers off-graph languages too.
+const RELATED_TRANSFERS: &[(&str, &str, u8)] = &[
+    ("Kubernetes", "Docker", 25),
+    ("DevOps", "Docker", 40),
+    ("Microservices", "Docker", 15),
+    ("API", "FastAPI", 50),
+    ("API", "Django", 40),
+    ("API", "Express.js", 50),
+    ("API", "Spring Boot", 50),
+    ("REST API", "FastAPI", 40),
+    ("REST API", "Django", 30),
+    ("REST API", "Express.js", 40),
+    ("REST API", "Spring Boot", 40),
     ("Rust", "C++", 35),
     ("Rust", "Golang", 20),
     ("Rust", "C#", 10),
@@ -26,7 +39,7 @@ const LANGUAGE_TRANSFERS: &[(&str, &str, u8)] = &[
 ];
 
 /// Known skill that makes a missing one faster to learn.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Transfer {
     pub from: String,
     /// Share of the usual effort you can skip, in percent.
@@ -75,7 +88,11 @@ pub fn expand_targets(graph: &SkillGraph, profile: &Profile) -> Vec<TargetSkill>
         if let Some(skill) = graph.find(&target.skill) {
             let mut chain: Vec<_> = graph.ancestors(skill.id).collect();
             chain.reverse(); // root first
-            for ancestor in chain.into_iter().filter(|a| !profile.is_excluded(&a.name)) {
+            let wanted = chain
+                .into_iter()
+                .filter(|a| !profile.is_excluded(&a.name))
+                .filter(|a| !knows_part_of(graph, profile, a.id));
+            for ancestor in wanted {
                 merge(
                     &mut expanded,
                     TargetSkill {
@@ -90,6 +107,17 @@ pub fn expand_targets(graph: &SkillGraph, profile: &Profile) -> Vec<TargetSkill>
         merge(&mut expanded, target.clone());
     }
     expanded
+}
+
+/// True if the developer works at level 3+ in any skill under `id` in the graph.
+/// Someone fluent in Django doesn't need "Python" as a separate prerequisite step.
+fn knows_part_of(graph: &SkillGraph, profile: &Profile, id: SkillId) -> bool {
+    profile.skills.iter().any(|known| {
+        known.level >= Level::WORKING
+            && graph
+                .find(&known.skill)
+                .is_some_and(|skill| graph.ancestors(skill.id).any(|a| a.id == id))
+    })
 }
 
 fn merge(targets: &mut Vec<TargetSkill>, new: TargetSkill) {
@@ -161,6 +189,20 @@ pub fn best_transfer(graph: &SkillGraph, profile: &Profile, skill: &str) -> Opti
                 ),
             });
         }
+        if let Some(parent) = node
+            .parent_id
+            .and_then(|id| graph.get(id))
+            .filter(|p| knows(&p.name))
+        {
+            candidates.push(Transfer {
+                from: parent.name.clone(),
+                saves_percent: 40,
+                why: format!(
+                    "{} builds on {}, which you know; only the {}-specific parts are new",
+                    node.name, parent.name, node.name
+                ),
+            });
+        }
         if let Some(child) = graph
             .iter()
             .find(|s| s.parent_id == Some(node.id) && knows(&s.name))
@@ -177,7 +219,7 @@ pub fn best_transfer(graph: &SkillGraph, profile: &Profile, skill: &str) -> Opti
     }
 
     let key = normalize(skill);
-    for (target, from, saves) in LANGUAGE_TRANSFERS {
+    for (target, from, saves) in RELATED_TRANSFERS {
         if normalize(target) == key && knows(from) {
             candidates.push(Transfer {
                 from: (*from).to_owned(),
@@ -245,7 +287,7 @@ mod tests {
 
     #[test]
     fn known_skills_are_covered_not_missing() {
-        let profile = profile(&[("JavaScript", 4), ("Node.js", 2)], &[("Next.js", 3)]);
+        let profile = profile(&[("JavaScript", 4), ("Node.js", 1)], &[("Next.js", 3)]);
         let report = analyze(&graph(), &profile);
         let missing: Vec<_> = report.missing.iter().map(|g| g.skill.as_str()).collect();
         assert_eq!(missing, ["Node.js", "Next.js"]);
@@ -266,9 +308,30 @@ mod tests {
 
     #[test]
     fn sibling_framework_transfers() {
-        let profile = profile(&[("Python", 5), ("Django", 4)], &[("FastAPI", 3)]);
+        let profile = profile(&[("Django", 4)], &[("FastAPI", 3)]);
         let transfer = best_transfer(&graph(), &profile, "FastAPI").expect("a transfer");
         assert_eq!(transfer.from, "Django");
+    }
+
+    #[test]
+    fn known_parent_transfers() {
+        let profile = profile(&[("SQL", 4)], &[("PostgreSQL", 3)]);
+        let transfer = best_transfer(&graph(), &profile, "PostgreSQL").expect("a transfer");
+        assert_eq!(
+            (transfer.from.as_str(), transfer.saves_percent),
+            ("SQL", 40)
+        );
+    }
+
+    #[test]
+    fn prerequisite_is_skipped_when_a_skill_under_it_is_known() {
+        // Docker isn't under DevOps, but Azure is.
+        let profile = profile(&[("Azure", 3)], &[("Kubernetes", 3)]);
+        let names: Vec<_> = expand_targets(&graph(), &profile)
+            .into_iter()
+            .map(|t| t.skill)
+            .collect();
+        assert_eq!(names, ["Kubernetes"]);
     }
 
     #[test]

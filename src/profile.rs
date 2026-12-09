@@ -12,6 +12,7 @@ pub struct Level(u8);
 
 impl Level {
     pub const MIN: Level = Level(1);
+    pub const BASIC: Level = Level(2);
     pub const WORKING: Level = Level(3);
     pub const MAX: Level = Level(5);
 

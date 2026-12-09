@@ -84,6 +84,11 @@ says who decided what.
 - **Agent's role:** the agent designed the rules. It also wrote keyword templates for
   roles (backend, devops, AI, ...) as the no-LLM fallback for turning a goal into skills.
 - **Commits:** see `git log --grep="Decision: D3"`
+- **Follow-up:** the first end-to-end run with my own profile (Python 5, SQL 4, Docker 4)
+  gave silly numbers: 50 hours of "DevOps" and "API" as prerequisites, and PostgreSQL
+  with no credit for SQL. A second commit lowers prerequisites to level 2, drops a
+  prerequisite when you already know a skill under it, gives credit for a known parent,
+  and adds a small table of related skills (Docker to Kubernetes, FastAPI to REST API).
 - **Looking back:** the transfer percentages are guesses. I'd want real data behind them.
 
 ---
