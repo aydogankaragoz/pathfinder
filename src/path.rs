@@ -278,6 +278,71 @@ impl LearningPath {
     }
 }
 
+const DAY_SECS: u64 = 24 * 60 * 60;
+
+/// One time-boxed study session, sized to the minutes the developer has today.
+#[derive(Debug, Clone, Serialize)]
+pub struct TodayPlan {
+    pub minutes: u32,
+    pub skill: String,
+    /// What to spend this session on, rotating through the step's focus list.
+    pub focus: String,
+    pub session: u32,
+    pub sessions_for_step: u32,
+    pub missed_days: u64,
+    /// Days to finish the whole path at this many minutes a day.
+    pub days_to_finish: u32,
+    pub message: String,
+}
+
+impl LearningPath {
+    /// Plan today's session. Missed days don't pile up: the session stays the same
+    /// size and the finish date moves instead.
+    pub fn today(&self, minutes: u32, now: u64) -> Option<TodayPlan> {
+        let minutes = minutes.max(1);
+        let step = self.current_step()?;
+        let session = step.minutes_spent / minutes + 1;
+        let sessions_for_step = (step.hours * 60).div_ceil(minutes).max(session);
+        let focus_list = step
+            .coaching
+            .as_ref()
+            .map(|c| c.focus.clone())
+            .filter(|f| !f.is_empty())
+            .unwrap_or_else(|| vec![format!("the next topic in {}", step.skill)]);
+        let index = usize::try_from(session - 1).unwrap_or(0) % focus_list.len();
+        let focus = focus_list[index].clone();
+        let minutes_left: u32 = self.steps.iter().map(Step::minutes_left).sum();
+        let days_to_finish = minutes_left.div_ceil(minutes);
+        let missed_days = self
+            .last_session_at
+            .map_or(0, |last| now.saturating_sub(last) / DAY_SECS)
+            .saturating_sub(1);
+
+        let message = if missed_days == 0 {
+            format!(
+                "{minutes} minutes on {}: {focus}. Session {session} of about {sessions_for_step}.",
+                step.skill
+            )
+        } else {
+            let days = if missed_days == 1 { "day" } else { "days" };
+            format!(
+                "Welcome back. You missed {missed_days} {days}; nothing piled up.                  Same {minutes} minutes today on {}: {focus}. The finish date moved by {missed_days} {days}.",
+                step.skill
+            )
+        };
+        Some(TodayPlan {
+            minutes,
+            skill: step.skill.clone(),
+            focus,
+            session,
+            sessions_for_step,
+            missed_days,
+            days_to_finish,
+            message,
+        })
+    }
+}
+
 pub fn now_unix() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -366,6 +431,36 @@ mod tests {
         assert!(change.removed.is_empty());
         assert_eq!(path.steps[1].minutes_spent, 90);
         assert_eq!(path.version, 2);
+    }
+
+    #[test]
+    fn today_sizes_a_session_and_rotates_focus() {
+        let steps = plan(&graph(), &gap(&[("Docker", None, 3)]));
+        let (mut path, _) = rebuild(None, steps);
+        path.steps[0].coaching = Some(Coaching {
+            summary: String::new(),
+            skip: vec![],
+            focus: vec!["images".into(), "compose".into()],
+            source: "llm".into(),
+        });
+        let first = path.today(20, 0).expect("a plan");
+        assert_eq!((first.session, first.focus.as_str()), (1, "images"));
+        assert_eq!(first.sessions_for_step, 50 * 60 / 20);
+
+        path.steps[0].minutes_spent = 20;
+        let second = path.today(20, 0).expect("a plan");
+        assert_eq!((second.session, second.focus.as_str()), (2, "compose"));
+    }
+
+    #[test]
+    fn today_after_missed_days_keeps_the_same_size() {
+        let steps = plan(&graph(), &gap(&[("Docker", None, 3)]));
+        let (mut path, _) = rebuild(None, steps);
+        path.last_session_at = Some(0);
+        let plan = path.today(20, 4 * DAY_SECS).expect("a plan");
+        assert_eq!(plan.missed_days, 3);
+        assert_eq!(plan.minutes, 20);
+        assert!(plan.message.contains("missed 3 days"));
     }
 
     #[test]

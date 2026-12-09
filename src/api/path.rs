@@ -2,7 +2,7 @@
 
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{Path, Query, State},
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -12,7 +12,7 @@ use crate::{
     AppState,
     agent::AgentReport,
     gap,
-    path::{self, LearningPath, PathChange, Progress, StepStatus},
+    path::{self, LearningPath, PathChange, Progress, StepStatus, TodayPlan},
     profile::Profile,
     skills::SkillGraph,
 };
@@ -34,6 +34,17 @@ pub struct StepUpdate {
 pub struct CoachResponse {
     pub path: LearningPath,
     pub agent: AgentReport,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct TodayQuery {
+    /// Minutes available today. Defaults to 20, the time before a standup.
+    #[serde(default = "default_minutes")]
+    pub minutes: u32,
+}
+
+fn default_minutes() -> u32 {
+    20
 }
 
 #[derive(Debug, Deserialize)]
@@ -119,6 +130,24 @@ pub async fn progress(
     let profile = state.store.get(id).await.ok_or_else(|| not_found(id))?;
     let path = profile.path.ok_or_else(no_path)?;
     Ok(Json(path.progress()))
+}
+
+/// Today's time-boxed session.
+pub async fn today(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+    Query(query): Query<TodayQuery>,
+) -> ApiResult<Json<TodayPlan>> {
+    if !(5..=480).contains(&query.minutes) {
+        return Err(ApiError::BadRequest(
+            "minutes must be between 5 and 480".into(),
+        ));
+    }
+    let profile = state.store.get(id).await.ok_or_else(|| not_found(id))?;
+    let path = profile.path.ok_or_else(no_path)?;
+    path.today(query.minutes, path::now_unix())
+        .map(Json)
+        .ok_or_else(|| ApiError::BadRequest("the path is finished; set a new goal".into()))
 }
 
 /// Mark a step done. The developer's profile now has that skill at the step's level.

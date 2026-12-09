@@ -37,6 +37,7 @@ pub fn router(state: AppState) -> Router {
             post(path::complete_step),
         )
         .route("/profiles/{id}/progress", get(path::progress))
+        .route("/profiles/{id}/today", get(path::today))
         .with_state(state)
 }
 

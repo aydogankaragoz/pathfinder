@@ -11,7 +11,7 @@ carry it out end with a `Decision: Dn` trailer.
 | Interface (API, CLI, UI, other) | HTTP JSON API, plus `demo.sh` that walks through it with curl |
 | Coding agent(s) and model(s) | Claude (Claude Opus 5.5) in a Claude cloud agent session with shell access |
 | LLM used in the agent feature | Anthropic Messages API (model configurable, default `claude-haiku-5-5`) |
-| Extensions built, if any | Transfer discounts ("what you can skip"), daily time-boxed sessions that survive missed days, LLM fault injection for demos |
+| Extensions built, if any | "What you can skip" transfer discounts (D3), path change diffs (D4), LLM fault injection for demos (D5), daily time-boxed sessions that absorb missed days (D7) |
 
 ## How this was built
 
@@ -167,6 +167,28 @@ says who decided what.
 - **Commits:** see `git log --grep="Decision: D6"`
 - **Looking back:** I'd add a small eval set of goals with expected skills, run against
   the real model, to tune the prompt.
+
+### D7. Extension: a fixed-size daily session that absorbs missed days
+
+- **When:** day 6
+- **Area:** extension, progress
+- **Context:** the brief suggests "a path that fits into the 20 minutes before standup
+  and still works after a day you missed". Total hours mean little to someone with 20
+  minutes a day.
+- **Options considered:** a calendar schedule with due dates that go overdue; spreading
+  missed time over the next days; keeping every session the same size and moving the
+  finish date.
+- **Choice:** `GET /profiles/{id}/today?minutes=20` returns one session: the current
+  step, one focus item (cycling through the step's coaching), "session 3 of about 105",
+  days to finish at this pace, and, after a gap, how many days were missed. Missed days
+  never make the next session bigger; the finish date moves instead.
+- **Why:** a backlog that grows every missed day is how people quit learning plans.
+  Pure function over the path (`LearningPath::today`), so it's unit-tested with a fake
+  clock. Trade-off: no reminders or calendar export.
+- **Agent's role:** the agent picked this extension from the brief's examples, designed
+  the "same size, moving finish date" rule and wrote it test-first with a fake clock.
+- **Commits:** see `git log --grep="Decision: D7"`
+- **Looking back:** same choice.
 
 ---
 
