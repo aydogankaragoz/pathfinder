@@ -9,9 +9,10 @@ use uuid::Uuid;
 
 use super::error::{ApiError, ApiResult};
 use crate::{
-    AppState, gap,
+    AppState,
+    agent::AgentReport,
+    gap,
     gap::GapReport,
-    goal,
     path::PathChange,
     profile::{Goal, Level, TargetOrigin, TargetSkill},
     skills::normalize,
@@ -23,6 +24,9 @@ pub struct GapResponse {
     pub gap: GapReport,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path_change: Option<PathChange>,
+    /// How the goal was turned into skills, when it was.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub agent: Option<AgentReport>,
 }
 
 impl GapResponse {
@@ -37,6 +41,7 @@ impl GapResponse {
         Self {
             gap: gap::analyze(graph, profile),
             path_change,
+            agent: None,
         }
     }
 }
@@ -64,7 +69,17 @@ pub async fn set_goal(
     if goal.text().trim().is_empty() {
         return Err(ApiError::BadRequest("goal must not be empty".into()));
     }
-    let targets = goal::resolve_by_rules(&state.graph, &goal);
+    let known = state
+        .store
+        .get(id)
+        .await
+        .ok_or_else(|| ApiError::NotFound(format!("profile {id}")))?
+        .skills
+        .into_iter()
+        .map(|s| s.skill)
+        .collect::<Vec<_>>();
+    // The LLM call happens outside the store lock, so a slow LLM doesn't block writes.
+    let (targets, report) = state.agent.resolve_goal(&state.graph, &known, &goal).await;
     let graph = state.graph.clone();
     state
         .store
@@ -72,8 +87,15 @@ pub async fn set_goal(
             profile.goal = goal;
             // Hand-added targets survive a goal change; goal-derived ones are replaced.
             profile.targets.retain(|t| t.origin == TargetOrigin::Manual);
-            profile.targets.extend(targets);
-            GapResponse::after_change(&graph, profile)
+            let wanted: Vec<_> = targets
+                .into_iter()
+                .filter(|t| !profile.is_excluded(&t.skill))
+                .collect();
+            profile.targets.extend(wanted);
+            GapResponse {
+                agent: Some(report),
+                ..GapResponse::after_change(&graph, profile)
+            }
         })
         .await?
         .map(Json)

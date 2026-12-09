@@ -9,7 +9,9 @@ use uuid::Uuid;
 
 use super::error::{ApiError, ApiResult};
 use crate::{
-    AppState, gap,
+    AppState,
+    agent::AgentReport,
+    gap,
     path::{self, LearningPath, PathChange, Progress, StepStatus},
     profile::Profile,
     skills::SkillGraph,
@@ -26,6 +28,12 @@ pub struct PathResponse {
 pub struct StepUpdate {
     pub message: String,
     pub progress: Progress,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CoachResponse {
+    pub path: LearningPath,
+    pub agent: AgentReport,
 }
 
 #[derive(Debug, Deserialize)]
@@ -60,6 +68,40 @@ pub async fn build(
         .await?
         .map(Json)
         .ok_or_else(|| not_found(id))
+}
+
+/// Ask the agent to coach every unfinished step. Falls back to rule-based tips.
+pub async fn coach(
+    State(state): State<AppState>,
+    Path(id): Path<Uuid>,
+) -> ApiResult<Json<CoachResponse>> {
+    let profile = state.store.get(id).await.ok_or_else(|| not_found(id))?;
+    let mut path = profile.path.clone().ok_or_else(no_path)?;
+    let version = path.version;
+    let report = state.agent.coach(&profile, &mut path).await;
+
+    // Save the tips, unless the path was rebuilt while the LLM was thinking.
+    let saved = state
+        .store
+        .update(id, |stored| match stored.path.as_mut() {
+            Some(current) if current.version == version => {
+                for step in &mut current.steps {
+                    if let Some(coached) = path.steps.iter().find(|s| s.skill == step.skill) {
+                        step.coaching = coached.coaching.clone();
+                    }
+                }
+                Ok(current.clone())
+            }
+            _ => Err(ApiError::BadRequest(
+                "the path changed while coaching; try again".into(),
+            )),
+        })
+        .await?
+        .ok_or_else(|| not_found(id))??;
+    Ok(Json(CoachResponse {
+        path: saved,
+        agent: report,
+    }))
 }
 
 pub async fn get(

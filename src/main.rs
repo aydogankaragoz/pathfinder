@@ -16,7 +16,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let state = AppState::from_config(&config).await?;
 
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    tracing::info!(%addr, "pathfinder listening");
+    tracing::info!(%addr, llm = %state.llm_description(), "pathfinder listening");
     axum::serve(listener, build_router(state))
         .with_graceful_shutdown(shutdown_signal())
         .await?;

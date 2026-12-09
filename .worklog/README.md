@@ -109,10 +109,41 @@ says who decided what.
   what moved instead of quietly reshuffling. Trade-off: steps are keyed by skill name,
   so one skill can't appear twice at different levels.
 - **Agent's role:** the agent proposed the diff-on-rebuild design and wrote the
-  `rebuild` tests first (done steps kept, time kept, retimed detected).
+  `rebuild` tests alongside it (done steps kept, time kept, retimed detected).
 - **Commits:** see `git log --grep="Decision: D4"`
 - **Looking back:** the flat hours-per-level model is crude, but it's in one function
   (`path::base_hours`) and easy to replace.
+
+### D5. The LLM proposes, the service validates, rules catch every failure
+
+- **When:** day 6
+- **Area:** agent feature, reliability
+- **Context:** the agent feature has to do real work, and judges score how it behaves
+  when an LLM call fails. A failure can be a timeout, an HTTP error, no API key, or an
+  answer that isn't what was asked for.
+- **Options considered:** return an error when the LLM fails; let the LLM generate the
+  whole path; use the LLM for the two jobs rules do badly (reading a free-text goal,
+  writing step-specific advice) behind a trait, and treat its output as untrusted input.
+- **Choice:** an `Llm` trait with three implementations: `Anthropic` (Messages API via
+  reqwest, timeout, one retry on 429/5xx/timeouts), `Unconfigured` (no key), and
+  `Faulty` (`LLM_FAULT=error|timeout|garbage`, to demo failures on purpose). `Agent`
+  uses it to (1) map the goal to skills and (2) coach each step on what to skip and what
+  to focus on. Every suggested skill must exist in the graph or be named in the goal,
+  levels must be 1 to 5, text is capped, and rejected items are listed in the response.
+  If the call fails or nothing valid is left, the keyword rules from D3 answer instead.
+  Every response says `source: llm | mixed | fallback` and why.
+- **Why:** the service never fails because the LLM did. The path itself (ordering,
+  hours, progress) stays deterministic and testable, and the LLM only adds what rules
+  can't. The call runs outside the store lock, and coaching isn't saved if the path was
+  rebuilt during the call. Trade-off: the LLM can't add prerequisites the graph
+  doesn't know about.
+- **Agent's role:** the agent designed the trait split and the validation rules, and
+  wrote tests with a scripted fake LLM (valid, invalid and missing answers). There was no
+  API key in the build environment, so the real Anthropic path was only tested against
+  a local mock server (D6).
+- **Commits:** see `git log --grep="Decision: D5"`
+- **Looking back:** structured outputs (tool use with a JSON schema) would replace the
+  "find the JSON in the reply" parsing.
 
 ---
 

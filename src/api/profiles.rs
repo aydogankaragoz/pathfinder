@@ -5,12 +5,13 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::error::{ApiError, ApiResult};
 use crate::{
-    AppState, goal,
+    AppState,
+    agent::AgentReport,
     profile::{Goal, Profile, SkillLevel},
 };
 
@@ -24,6 +25,14 @@ pub struct NewProfile {
     pub goal: Goal,
 }
 
+#[derive(Debug, Serialize)]
+pub struct CreatedProfile {
+    #[serde(flatten)]
+    pub profile: Profile,
+    /// How the goal was turned into target skills.
+    pub agent: AgentReport,
+}
+
 #[derive(Debug, Deserialize)]
 pub struct ProfileChanges {
     pub name: Option<String>,
@@ -34,22 +43,37 @@ pub struct ProfileChanges {
 pub async fn create(
     State(state): State<AppState>,
     Json(input): Json<NewProfile>,
-) -> ApiResult<(StatusCode, Json<Profile>)> {
+) -> ApiResult<(StatusCode, Json<CreatedProfile>)> {
     if input.name.trim().is_empty() {
         return Err(ApiError::BadRequest("name must not be empty".into()));
     }
+    if input.goal.text().trim().is_empty() {
+        return Err(ApiError::BadRequest("goal must not be empty".into()));
+    }
+    let skills = canonical_skills(&state, input.skills);
+    let known: Vec<String> = skills.iter().map(|s| s.skill.clone()).collect();
+    let (targets, report) = state
+        .agent
+        .resolve_goal(&state.graph, &known, &input.goal)
+        .await;
     let profile = Profile {
         id: Uuid::new_v4(),
         name: input.name.trim().to_owned(),
         years_experience: input.years_experience,
-        skills: canonical_skills(&state, input.skills),
-        targets: goal::resolve_by_rules(&state.graph, &input.goal),
+        skills,
+        targets,
         goal: input.goal,
         excluded: Vec::new(),
         path: None,
     };
     state.store.insert(profile.clone()).await?;
-    Ok((StatusCode::CREATED, Json(profile)))
+    Ok((
+        StatusCode::CREATED,
+        Json(CreatedProfile {
+            profile,
+            agent: report,
+        }),
+    ))
 }
 
 pub async fn list(State(state): State<AppState>) -> Json<Vec<Profile>> {

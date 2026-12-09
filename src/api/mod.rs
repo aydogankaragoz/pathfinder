@@ -30,6 +30,7 @@ pub fn router(state: AppState) -> Router {
             get(gap::get_gap).post(gap::change_gap),
         )
         .route("/profiles/{id}/path", get(path::get).post(path::build))
+        .route("/profiles/{id}/path/coach", post(path::coach))
         .route("/profiles/{id}/path/sessions", post(path::log_session))
         .route(
             "/profiles/{id}/path/steps/{skill}/complete",
