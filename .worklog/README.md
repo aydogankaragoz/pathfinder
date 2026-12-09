@@ -186,7 +186,7 @@ says who decided what.
   Pure function over the path (`LearningPath::today`), so it's unit-tested with a fake
   clock. Trade-off: no reminders or calendar export.
 - **Agent's role:** the agent picked this extension from the brief's examples, designed
-  the "same size, moving finish date" rule and wrote it test-first with a fake clock.
+  the "same size, moving finish date" rule and wrote its tests with a fake clock.
 - **Commits:** see `git log --grep="Decision: D7"`
 - **Looking back:** same choice.
 
